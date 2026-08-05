@@ -58,7 +58,14 @@ export async function callGemini({ apiKey, content, systemInstruction, model, ma
   if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
   // Grounding with Google Search - gives Gemini live web access, so research-driven
   // tools work on a Gemini key rather than being Claude-only.
-  if (useWebSearch) payload.tools = [{ google_search: {} }];
+  // Google Search grounding is effectively paid-tier on Gemini: a grounded request is
+  // charged against generate_content_free_tier_requests (~20/day) rather than the search
+  // quota, so enabling it by default exhausts a free key almost immediately. OPT-IN only.
+  const groundingOn = useWebSearch && (() => {
+    try { return localStorage.getItem("site_analysis_gemini_grounding") === "1"; }
+    catch { return false; }
+  })();
+  if (groundingOn) payload.tools = [{ google_search: {} }];
 
   async function send(body) {
     const r = await fetch(url, {
@@ -72,9 +79,10 @@ export async function callGemini({ apiKey, content, systemInstruction, model, ma
   let { r: response, data } = await send(payload);
 
   // Not every model or key supports grounding. Fall back rather than failing the whole run.
-  if (!response.ok && useWebSearch) {
+  if (!response.ok && groundingOn) {
     const msg = (data?.error?.message || "").toLowerCase();
-    if (msg.includes("tool") || msg.includes("google_search") || msg.includes("not supported") || response.status === 400) {
+    const quotaish = response.status === 429 || msg.includes("quota") || msg.includes("exhausted") || msg.includes("rate");
+    if (quotaish || msg.includes("tool") || msg.includes("google_search") || msg.includes("not supported") || response.status === 400) {
       const { tools, ...noTools } = payload;
       ({ r: response, data } = await send(noTools));
       if (response.ok && typeof onSources === "function") {
@@ -92,7 +100,7 @@ export async function callGemini({ apiKey, content, systemInstruction, model, ma
   }
 
   // Surface the real sources Google actually used, so reports can cite them.
-  if (useWebSearch && typeof onSources === "function") {
+  if (groundingOn && typeof onSources === "function") {
     const gm = data?.candidates?.[0]?.groundingMetadata;
     if (gm) {
       const sources = (gm.groundingChunks || [])
