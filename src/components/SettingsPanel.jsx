@@ -6,14 +6,14 @@ const STORAGE_KEYS = {
   gemini: "site_analysis_gemini_key",
 };
 
-const TAVILY_KEY = "site_analysis_tavily_key";
-
 const MODEL_KEYS = {
   claude: "site_analysis_claude_model",
   gemini: "site_analysis_gemini_model",
 };
 
 const META_KEY = "site_analysis_project_meta";
+const GROUND_KEY = "site_analysis_gemini_grounding";
+const TAVILY_KEY = "site_analysis_tavily_key";
 
 const DEFAULT_META = {
   projectName: "",
@@ -33,6 +33,7 @@ export function useApiKeys() {
   const [keys, setKeys] = useState({ claude: "", gemini: "" });
   const [models, setModels] = useState({ ...DEFAULT_MODELS });
   const [meta, setMeta] = useState({ ...DEFAULT_META });
+  const [grounding, setGroundingState] = useState(false);
   const [tavilyKey, setTavilyKeyState] = useState("");
   const [loaded, setLoaded] = useState(false);
 
@@ -46,6 +47,7 @@ export function useApiKeys() {
         claude: localStorage.getItem(MODEL_KEYS.claude) || DEFAULT_MODELS.claude,
         gemini: localStorage.getItem(MODEL_KEYS.gemini) || DEFAULT_MODELS.gemini,
       });
+      setGroundingState(localStorage.getItem(GROUND_KEY) === "1");
       setTavilyKeyState(localStorage.getItem(TAVILY_KEY) || "");
       const rawMeta = localStorage.getItem(META_KEY);
       if (rawMeta) setMeta({ ...DEFAULT_META, ...JSON.parse(rawMeta) });
@@ -80,6 +82,11 @@ export function useApiKeys() {
     try { if (v) localStorage.setItem(TAVILY_KEY, v); else localStorage.removeItem(TAVILY_KEY); } catch { /* ignore */ }
   };
 
+  const saveGrounding = (on) => {
+    setGroundingState(on);
+    try { if (on) localStorage.setItem(GROUND_KEY, "1"); else localStorage.removeItem(GROUND_KEY); } catch { /* ignore */ }
+  };
+
   const saveMeta = (patch) => {
     setMeta((prev) => {
       const next = { ...prev, ...patch };
@@ -91,10 +98,10 @@ export function useApiKeys() {
   const clearAll = () => {
     setKeys({ claude: "", gemini: "" });
     setModels({ ...DEFAULT_MODELS });
-    setTavilyKeyState("");
     try {
       Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
       Object.values(MODEL_KEYS).forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem(GROUND_KEY);
       localStorage.removeItem(TAVILY_KEY);
     } catch {
       // ignore
@@ -104,10 +111,10 @@ export function useApiKeys() {
   const getActiveKey = (provider) => keys[provider] || "";
   const getActiveModel = (provider) => models[provider] || DEFAULT_MODELS[provider];
 
-  return { keys, models, meta, tavilyKey, loaded, saveKey, saveModel, saveMeta, saveTavilyKey, clearAll, getActiveKey, getActiveModel };
+  return { keys, models, meta, grounding, tavilyKey, loaded, saveKey, saveModel, saveMeta, saveGrounding, saveTavilyKey, clearAll, getActiveKey, getActiveModel };
 }
 
-export default function SettingsPanel({ keys, models, meta, tavilyKey, saveKey, saveModel, saveMeta, saveTavilyKey, clearAll, onClose }) {
+export default function SettingsPanel({ keys, models, meta, grounding, tavilyKey, saveKey, saveModel, saveMeta, saveGrounding, saveTavilyKey, clearAll, onClose }) {
   const [showClaude, setShowClaude] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -133,6 +140,52 @@ export default function SettingsPanel({ keys, models, meta, tavilyKey, saveKey, 
         )}
       </div>
       <div className="p-4 space-y-4">
+        {/* Tavily - the recommended way to get grounded sources on a free key */}
+        <div className="border-2 border-brand-gold/40 rounded-lg p-3 space-y-2 bg-brand-warm/40">
+          <label className="text-xs font-semibold text-brand-text uppercase tracking-wide flex items-center gap-1">
+            <KeyRound size={12} /> Tavily Search Key
+            <span className="text-[10px] font-normal normal-case text-brand-success">recommended</span>
+          </label>
+          <input type="password" value={tavilyKey || ""} onChange={(e) => saveTavilyKey(e.target.value)}
+            placeholder="tvly-..." className="input font-mono text-xs" />
+          <p className="text-[10px] text-brand-text/70">
+            Tavily retrieves and cleans real web pages, which are then given to the AI as evidence - so the
+            research tools work from live sources and the report cites real URLs. Its quota is separate from
+            your AI key, so retrieval costs you nothing against Gemini's daily limit.
+            Free tier (1,000 searches/month) at{" "}
+            <a href="https://app.tavily.com/home" target="_blank" rel="noopener noreferrer" className="underline text-brand-gold">app.tavily.com</a>.
+          </p>
+          <p className="text-[10px] text-brand-success">
+            With a Tavily key set, you do <strong>not</strong> need Gemini grounding below - and should leave it off.
+          </p>
+        </div>
+
+        {/* Gemini web search - off by default, and the reason is stated plainly */}
+        <div className="border border-brand-border rounded-lg p-3 space-y-2">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input type="checkbox" checked={!!grounding} onChange={(e) => saveGrounding(e.target.checked)} className="mt-0.5" />
+            <span>
+              <span className="text-xs font-semibold text-brand-text uppercase tracking-wide block">
+                Gemini: live web search (Google Search grounding)
+              </span>
+              <span className="text-[10px] text-brand-text/70 block mt-1">
+                Lets the research tools read live sources instead of relying on the model's training knowledge,
+                and puts the real source links in each report.
+              </span>
+            </span>
+          </label>
+          <p className="text-[10px] text-brand-danger">
+            <strong>Off by default, deliberately.</strong> On Gemini's free tier a grounded request is charged against
+            a very small daily allowance (roughly 20 requests) rather than the search quota - so turning this on
+            will usually exhaust a free key within a few analyses. Enable it only on a paid Gemini key, or use a
+            Claude key, where web search works without this restriction.
+          </p>
+          <p className="text-[10px] text-brand-text/60">
+            If a grounded call is refused, the tool automatically retries without grounding rather than failing -
+            the report then says it used training knowledge rather than live sources.
+          </p>
+        </div>
+
         {/* Project details - used in every report title block */}
         <div className="border border-brand-border rounded-lg p-3 space-y-2">
           <p className="text-xs font-semibold text-brand-text uppercase tracking-wide">Project Details</p>
@@ -287,25 +340,6 @@ export default function SettingsPanel({ keys, models, meta, tavilyKey, saveKey, 
             />
             <p className="text-[10px] text-brand-text/60 mt-1">Google renames free models often. If you get a "model no longer available" error, check the current free model name at aistudio.google.com and type it here. "gemini-flash-latest" usually points to the current Flash model.</p>
           </div>
-        </div>
-
-        {/* Tavily - experimental */}
-        <div className="space-y-1.5 border-2 border-dashed border-brand-border rounded-lg p-3">
-          <label className="text-xs font-semibold text-brand-text uppercase tracking-wide flex items-center gap-1">
-            <KeyRound size={12} /> Tavily Search Key <span className="text-[10px] font-normal normal-case text-brand-warning">experimental</span>
-          </label>
-          <input type="password" value={tavilyKey || ""} onChange={(e) => saveTavilyKey(e.target.value)}
-            placeholder="tvly-..." className="input font-mono text-xs" />
-          <p className="text-[10px] text-brand-text/60">
-            Optional. Tavily is a search API built for AI: it retrieves and cleans web pages, which are then given
-            to the model as evidence rather than the model relying on its own knowledge. Free tier at{" "}
-            <a href="https://app.tavily.com/home" target="_blank" rel="noopener noreferrer" className="underline text-brand-gold">app.tavily.com</a>.
-          </p>
-          <p className="text-[10px] text-brand-warning">
-            This is a test build. It is not confirmed that Tavily permits calls directly from a browser - if it does
-            not, retrieval will fail and the tools fall back to the AI provider's own web search. The tools remain
-            fully usable either way.
-          </p>
         </div>
 
         {/* Actions */}

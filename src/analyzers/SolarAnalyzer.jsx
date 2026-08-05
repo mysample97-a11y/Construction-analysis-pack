@@ -138,10 +138,11 @@ export default function SolarAnalyzer() {
   async function autoSuggestZones(site) {
     setAutoLoading(true);
     try {
+      const tavilyCtx = await retrieveContext(`site surroundings buildings shading context ${site?.resolved_name || location}`);
       const text = await callAI({
         provider, apiKey, maxTokens: 1600, useWebSearch: true,
         onSources: (g) => { setWebSources(g.sources || []); setGroundingNote(g.grounded ? "" : (g.note || "")); },
-        content:
+        content: tavilyCtx +
           `For a public park / open space at "${site?.resolved_name || location}" (lat ${site?.lat}, lon ${site?.lon}), propose the typical functional zones such a space would contain, and for each, which compass directions are LIKELY already shaded by surrounding built form, existing tree canopy or topography. ` +
           "Base the shading on what is actually around that location - adjacent buildings, streets, mature planting - not on assumption. If you cannot tell, return an empty shaded array for that zone rather than guessing. " +
           "Respond with ONLY a JSON array, no markdown fences: " +
@@ -309,6 +310,17 @@ export default function SolarAnalyzer() {
         { title: "Shade coverage requirement", note: "Targets from published park design guidance (Delhi Urban Art Commission).",
           items: ["Primary walkways (min 1.8 m wide): 80% continuous shade", "Secondary walkways: 60% shade", "Play structures: 100% shade coverage", "Gathering areas: 80% shade", "Informal play and surface parking: 40% shade", "One shaded rest area per 500 m of primary walkway"] },
         { title: "Shade geometry consequence", text: shadeGeometryNote() },
+        ...(insight?.shade_strategy?.length ? [{
+          title: "Shade strategy against published targets",
+          note: "Assessed against Delhi Urban Art Commission park design guidance.",
+          headers: ["Element", "Coverage target", "What this site requires"],
+          rows: insight.shade_strategy.map((r) => [r.element, r.target, r.implication]),
+        }] : []),
+        ...(insight?.thermal_comfort_note ? [{
+          title: "Thermal comfort (derived)",
+          note: "Derived from computed sun geometry only. No UTCI, radiant temperature or CFD simulation was performed.",
+          text: insight.thermal_comfort_note,
+        }] : []),
         { title: "Zone exposure", headers: ["Zone", "Already shaded from", "Unshaded medium/high exposure"],
           rows: zones.filter((z) => z.name.trim()).map((z) => [z.name, z.shaded.join(", ") || "none", `${(exposedHours(z).length * 0.5).toFixed(1)} h`]) },
       ],
@@ -320,24 +332,32 @@ export default function SolarAnalyzer() {
             `Sun path and existing shade - ${activePreset.label}`
           )}</div>`
         : "") + (dayData.length
-        ? barChartSVG(dayData.map((r) => ({ label: `${r.hourLabel}  (${r.compass})`, value: r.elevation, display: r.elevation + " deg" })),
+        ? barChartSVG(dayData.map((r) => ({ label: r.hourLabel, value: r.ghi || 0, display: (r.ghi || 0) + " W/m2" })),
+            { title: `Clear-sky solar irradiance - ${activePreset.label}  (total ${dailyInsolation().toFixed(2)} kWh/m2/day)`, color: "#B8863B" })
+          + barChartSVG(dayData.map((r) => ({ label: `${r.hourLabel}  (${r.compass})`, value: r.elevation, display: r.elevation + " deg" })),
             { title: `Sun elevation - ${activePreset.label}` })
           + barChartSVG(zones.filter((z) => z.name.trim()).map((z) => ({ label: z.name, value: exposedHours(z).length*0.5, display: (exposedHours(z).length*0.5).toFixed(1) + " h" })),
             { title: "Unshaded medium/high exposure by zone", color: "#B84C3D" })
         : ""),
-      interpretation: insight?.conclusion || "",
-      conclusions: (insight?.zone_recommendations || []).map((r)=>`${r.zone}: ${r.recommendation}`),
+      interpretation: [insight?.site_wide_finding, insight?.thermal_comfort_note, insight?.conclusion]
+        .filter(Boolean).join("\n\n"),
+      conclusions: [
+        ...(insight?.shade_strategy || []).map((r) => `${r.element} - target ${r.target}: ${r.implication}`),
+        ...(insight?.zone_recommendations || []).map((r) => `${r.zone}: ${r.recommendation}`),
+      ],
       runLimitations: [],
       extraRefs: webSources,
       overflow: overflowText,
     };
   }
-  // Retrieve grounded context via Tavily before the AI call, when a key is present.
+  // Retrieve grounded context via Tavily before the AI call when a key is present.
+  // Tavily's quota is separate from the AI provider's, so this does not consume Gemini allowance.
   async function retrieveContext(query) {
     if (!tavilyKey) return "";
+    setTavilyNote("Retrieving sources...");
     const res = await tavilySearch({ apiKey: tavilyKey, query });
     if (!res.ok) {
-      setTavilyNote(res.error || "Tavily retrieval failed - using the AI provider's own search instead.");
+      setTavilyNote(res.error || "Tavily retrieval failed - continuing without retrieved sources.");
       return "";
     }
     setWebSources((prev) => [...tavilyRefs(res), ...prev]);
@@ -411,6 +431,8 @@ export default function SolarAnalyzer() {
               <button onClick={addZone} className="btn-gold text-xs px-3 py-1.5"><Plus size={13} /> Add zone</button>
             </div>
             <div className="p-4 space-y-4">
+                {autoLoading && <p className="text-xs text-brand-text">Proposing zones and likely existing shade for this location...</p>}
+                {autoNote && <p className="text-[11px] text-brand-warning">{autoNote}</p>}
               {zones.map((z) => {
                 const exposed = exposedHours(z);
                 return (
@@ -456,6 +478,8 @@ export default function SolarAnalyzer() {
               chartsHtml={structuredOpts().chartsHtml}
               includeOverflow={includeOverflow}
               setIncludeOverflow={setIncludeOverflow}
+              sourceNote={tavilyNote || groundingNote}
+              sourceCount={webSources.length}
             />
 
             <div className="p-4">

@@ -47,14 +47,17 @@ export default function ToolIntro({ toolCode }) {
             <div className="border-t border-brand-border/60 pt-2 mt-1">
               <p className="font-semibold text-brand-dark">Live web research</p>
               <p className="mt-0.5">
-                This tool researches your location from live sources rather than relying on the model's training
-                knowledge. Both providers support this - Claude through its web search tool, Gemini through Google
-                Search grounding - and the sources actually used are listed in the report's References section, so
-                every researched claim can be traced.
+                This tool can research your location from live sources rather than relying on the model's training
+                knowledge, and lists the sources it used in the report's References section.
+              </p>
+              <p className="mt-1">
+                <strong>On Claude</strong> this is always on. <strong>On Gemini</strong> it must be enabled in
+                Settings - it is off by default because a grounded request consumes a very small free-tier
+                allowance and will exhaust a free key quickly.
               </p>
               <p className="mt-1 text-brand-warning">
-                If a source list does not appear, the model answered from training knowledge instead. Treat those
-                results as indicative and verify anything load-bearing.
+                If no source list appears in the report, the answer came from training knowledge. Treat it as
+                indicative and verify anything load-bearing.
               </p>
             </div>
           )}

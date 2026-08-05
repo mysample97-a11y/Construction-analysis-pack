@@ -32,7 +32,7 @@ export function useAppContext() {
 export default function App() {
   const [activeTab, setActiveTab] = useState("site");
   const [showSettings, setShowSettings] = useState(false);
-  const { keys, models, meta, tavilyKey, loaded, saveKey, saveModel, saveMeta, saveTavilyKey, clearAll, getActiveKey, getActiveModel } = useApiKeys();
+  const { keys, models, meta, grounding, tavilyKey, loaded, saveKey, saveModel, saveMeta, saveGrounding, saveTavilyKey, clearAll, getActiveKey, getActiveModel } = useApiKeys();
 
   const [provider, setProvider] = useState("claude");
   const apiKey = getActiveKey(provider);
@@ -46,10 +46,12 @@ export default function App() {
     keys,
     models,
     meta,
+    grounding,
     tavilyKey,
     saveKey,
     saveModel,
     saveMeta,
+    saveGrounding,
     saveTavilyKey,
     clearAll,
   };
@@ -87,10 +89,12 @@ export default function App() {
               keys={keys}
               models={models}
               meta={meta}
+              grounding={grounding}
               tavilyKey={tavilyKey}
               saveKey={saveKey}
               saveModel={saveModel}
               saveMeta={saveMeta}
+              saveGrounding={saveGrounding}
               saveTavilyKey={saveTavilyKey}
               clearAll={clearAll}
               onClose={() => setShowSettings(false)}

@@ -29,8 +29,16 @@ export function friendlyError(err) {
   if (!msg) return "An unknown error occurred. Please try again.";
   if (msg.includes("no api key") || msg.includes("key is missing")) return "Add an API key in Settings before using AI features.";
   if (msg.includes("failed to fetch") || msg.includes("networkerror")) return "Network error - check your internet connection, or the AI provider may be temporarily unreachable.";
-  if (msg.includes("429") || msg.includes("quota") || msg.includes("rate limit") || msg.includes("resource_exhausted") || msg.includes("exhausted"))
-    return "Your API key has hit its usage limit or rate cap. Free tiers reset after a period - wait a few minutes and retry, or use a key with remaining quota.";
+  if (msg.includes("429") || msg.includes("quota") || msg.includes("rate limit") || msg.includes("resource_exhausted") || msg.includes("exhausted")) {
+    let out = "Your API key has hit its usage limit. ";
+    try {
+      if (localStorage.getItem("site_analysis_gemini_grounding") === "1") {
+        out += "You have Gemini live web search switched on in Settings - on a free Gemini key that is charged against a very small daily allowance (roughly 20 requests) and is the most likely cause. Turn it off in Settings and try again. ";
+      }
+    } catch { /* ignore */ }
+    out += "Otherwise: free tiers reset after a period, so wait a few minutes and retry, or use a key with remaining quota. Gemini free tier is roughly 10 requests per minute and 1,500 per day.";
+    return out;
+  }
   if (msg.includes("401") || msg.includes("403") || msg.includes("key invalid") || msg.includes("api key error")) return "API key problem - the key was rejected. Check it is correct and still active in Settings.";
   if (msg.includes("overloaded") || msg.includes("503") || msg.includes("529")) return "The AI provider is temporarily overloaded. Wait a moment and retry.";
   if (msg.includes("position") || msg.includes("after array element") || msg.includes("unterminated"))

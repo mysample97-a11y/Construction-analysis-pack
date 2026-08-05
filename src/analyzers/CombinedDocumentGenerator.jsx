@@ -92,7 +92,7 @@ export default function CombinedDocumentGenerator() {
     if (filled.length < 2) { setGapError("Fill in at least two sections before running a gap check."); return; }
     setGapLoading(true); setGapError("");
     try {
-      const tavilyCtx = projectLocation ? await retrieveContext(`comparable public space projects and design standards ${projectLocation}`) : "";
+      const tavilyCtx = projectLocation ? await retrieveContext(`comparable public space projects design standards regulations ${projectLocation}`) : "";
       const combined = filled.map((sec) => `## ${sec.label}\n${inputs[sec.id]}`).join("\n\n");
       const text = await callAI({
         provider, apiKey, maxTokens: 2000, useWebSearch: true,
@@ -246,12 +246,14 @@ export default function CombinedDocumentGenerator() {
       overflow: overflowText,
     };
   }
-  // Retrieve grounded context via Tavily before the AI call, when a key is present.
+  // Retrieve grounded context via Tavily before the AI call when a key is present.
+  // Tavily's quota is separate from the AI provider's, so this does not consume Gemini allowance.
   async function retrieveContext(query) {
     if (!tavilyKey) return "";
+    setTavilyNote("Retrieving sources...");
     const res = await tavilySearch({ apiKey: tavilyKey, query });
     if (!res.ok) {
-      setTavilyNote(res.error || "Tavily retrieval failed - using the AI provider's own search instead.");
+      setTavilyNote(res.error || "Tavily retrieval failed - continuing without retrieved sources.");
       return "";
     }
     setWebSources((prev) => [...tavilyRefs(res), ...prev]);
@@ -391,6 +393,10 @@ export default function CombinedDocumentGenerator() {
         includeOverflow={includeOverflow}
 
         setIncludeOverflow={setIncludeOverflow}
+
+        sourceNote={tavilyNote || groundingNote}
+
+        sourceCount={webSources.length}
 
       />
 

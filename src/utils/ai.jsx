@@ -58,9 +58,10 @@ export async function callGemini({ apiKey, content, systemInstruction, model, ma
   if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
   // Grounding with Google Search - gives Gemini live web access, so research-driven
   // tools work on a Gemini key rather than being Claude-only.
-  // Google Search grounding is effectively paid-tier on Gemini: a grounded request is
-  // charged against generate_content_free_tier_requests (~20/day) rather than the search
-  // quota, so enabling it by default exhausts a free key almost immediately. OPT-IN only.
+  // Google Search grounding is effectively a paid-tier feature. On the free tier a grounded
+  // request is charged against generate_content_free_tier_requests (about 20/day, 5 RPM)
+  // rather than the search-grounding quota - so enabling it by default makes a fresh key
+  // fail almost immediately. It is therefore OPT-IN via Settings.
   const groundingOn = useWebSearch && (() => {
     try { return localStorage.getItem("site_analysis_gemini_grounding") === "1"; }
     catch { return false; }
@@ -86,7 +87,10 @@ export async function callGemini({ apiKey, content, systemInstruction, model, ma
       const { tools, ...noTools } = payload;
       ({ r: response, data } = await send(noTools));
       if (response.ok && typeof onSources === "function") {
-        onSources({ grounded: false, note: "This model or key does not support Google Search grounding, so the answer comes from the model's training knowledge rather than live sources.", sources: [] });
+        onSources({ grounded: false, sources: [],
+          note: quotaish
+            ? "Google Search grounding was refused by your quota, so this ran without it. On the Gemini free tier a grounded request is charged against a very small daily allowance - the answer therefore comes from the model's training knowledge, not live sources."
+            : "This model or key does not support Google Search grounding, so the answer comes from the model's training knowledge rather than live sources." });
       }
     }
   }

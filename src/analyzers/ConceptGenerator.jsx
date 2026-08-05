@@ -189,12 +189,14 @@ export default function ConceptGenerator() {
       overflow: overflowText,
     };
   }
-  // Retrieve grounded context via Tavily before the AI call, when a key is present.
+  // Retrieve grounded context via Tavily before the AI call when a key is present.
+  // Tavily's quota is separate from the AI provider's, so this does not consume Gemini allowance.
   async function retrieveContext(query) {
     if (!tavilyKey) return "";
+    setTavilyNote("Retrieving sources...");
     const res = await tavilySearch({ apiKey: tavilyKey, query });
     if (!res.ok) {
-      setTavilyNote(res.error || "Tavily retrieval failed - using the AI provider's own search instead.");
+      setTavilyNote(res.error || "Tavily retrieval failed - continuing without retrieved sources.");
       return "";
     }
     setWebSources((prev) => [...tavilyRefs(res), ...prev]);
@@ -341,6 +343,10 @@ export default function ConceptGenerator() {
             includeOverflow={includeOverflow}
 
             setIncludeOverflow={setIncludeOverflow}
+
+            sourceNote={tavilyNote || groundingNote}
+
+            sourceCount={webSources.length}
 
           />
 

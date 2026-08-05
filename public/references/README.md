@@ -1,4 +1,4 @@
-# Reference library (Tavily test build)
+# Reference library
 
 These are the published documents the tools' **methodology coverage checklists** were
 distilled from. They are stored here for **provenance** — so any figure or expectation
