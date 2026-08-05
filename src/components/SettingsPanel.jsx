@@ -1,0 +1,328 @@
+import { useState, useEffect } from "react";
+import { Settings, KeyRound, Trash2, AlertTriangle, Eye, EyeOff, CheckCircle2, Info } from "lucide-react";
+
+const STORAGE_KEYS = {
+  claude: "site_analysis_claude_key",
+  gemini: "site_analysis_gemini_key",
+};
+
+const TAVILY_KEY = "site_analysis_tavily_key";
+
+const MODEL_KEYS = {
+  claude: "site_analysis_claude_model",
+  gemini: "site_analysis_gemini_model",
+};
+
+const META_KEY = "site_analysis_project_meta";
+
+const DEFAULT_META = {
+  projectName: "",
+  projectCode: "PRJ",
+  siteDescription: "",
+  author: "",
+  status: "DRAFT",
+};
+
+// Sensible current defaults (editable in Settings if the provider renames them)
+const DEFAULT_MODELS = {
+  claude: "claude-sonnet-4-6",
+  gemini: "gemini-flash-latest",
+};
+
+export function useApiKeys() {
+  const [keys, setKeys] = useState({ claude: "", gemini: "" });
+  const [models, setModels] = useState({ ...DEFAULT_MODELS });
+  const [meta, setMeta] = useState({ ...DEFAULT_META });
+  const [tavilyKey, setTavilyKeyState] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      setKeys({
+        claude: localStorage.getItem(STORAGE_KEYS.claude) || "",
+        gemini: localStorage.getItem(STORAGE_KEYS.gemini) || "",
+      });
+      setModels({
+        claude: localStorage.getItem(MODEL_KEYS.claude) || DEFAULT_MODELS.claude,
+        gemini: localStorage.getItem(MODEL_KEYS.gemini) || DEFAULT_MODELS.gemini,
+      });
+      setTavilyKeyState(localStorage.getItem(TAVILY_KEY) || "");
+      const rawMeta = localStorage.getItem(META_KEY);
+      if (rawMeta) setMeta({ ...DEFAULT_META, ...JSON.parse(rawMeta) });
+    } catch {
+      // localStorage blocked (private mode, etc.)
+    }
+    setLoaded(true);
+  }, []);
+
+  const saveKey = (provider, value) => {
+    setKeys((prev) => ({ ...prev, [provider]: value }));
+    try {
+      if (value) localStorage.setItem(STORAGE_KEYS[provider], value);
+      else localStorage.removeItem(STORAGE_KEYS[provider]);
+    } catch {
+      // ignore
+    }
+  };
+
+  const saveModel = (provider, value) => {
+    const v = value || DEFAULT_MODELS[provider];
+    setModels((prev) => ({ ...prev, [provider]: v }));
+    try {
+      localStorage.setItem(MODEL_KEYS[provider], v);
+    } catch {
+      // ignore
+    }
+  };
+
+  const saveTavilyKey = (v) => {
+    setTavilyKeyState(v);
+    try { if (v) localStorage.setItem(TAVILY_KEY, v); else localStorage.removeItem(TAVILY_KEY); } catch { /* ignore */ }
+  };
+
+  const saveMeta = (patch) => {
+    setMeta((prev) => {
+      const next = { ...prev, ...patch };
+      try { localStorage.setItem(META_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const clearAll = () => {
+    setKeys({ claude: "", gemini: "" });
+    setModels({ ...DEFAULT_MODELS });
+    setTavilyKeyState("");
+    try {
+      Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+      Object.values(MODEL_KEYS).forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem(TAVILY_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const getActiveKey = (provider) => keys[provider] || "";
+  const getActiveModel = (provider) => models[provider] || DEFAULT_MODELS[provider];
+
+  return { keys, models, meta, tavilyKey, loaded, saveKey, saveModel, saveMeta, saveTavilyKey, clearAll, getActiveKey, getActiveModel };
+}
+
+export default function SettingsPanel({ keys, models, meta, tavilyKey, saveKey, saveModel, saveMeta, saveTavilyKey, clearAll, onClose }) {
+  const [showClaude, setShowClaude] = useState(false);
+  const [showGemini, setShowGemini] = useState(false);
+  const [cleared, setCleared] = useState(false);
+
+  const handleClear = () => {
+    if (window.confirm("Permanently erase all stored API keys from this browser?")) {
+      clearAll();
+      setCleared(true);
+      setTimeout(() => setCleared(false), 3000);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          <Settings size={16} /> AI Provider Settings
+        </span>
+        {onClose && (
+          <button onClick={onClose} className="text-xs text-brand-text hover:text-brand-dark">
+            Close
+          </button>
+        )}
+      </div>
+      <div className="p-4 space-y-4">
+        {/* Project details - used in every report title block */}
+        <div className="border border-brand-border rounded-lg p-3 space-y-2">
+          <p className="text-xs font-semibold text-brand-text uppercase tracking-wide">Project Details</p>
+          <p className="text-[10px] text-brand-text/60">
+            Used in the title block and document reference of every report this app exports.
+          </p>
+          <div className="grid sm:grid-cols-2 gap-2">
+            <label className="text-[10px] text-brand-text">
+              Project name
+              <input type="text" value={meta?.projectName || ""} placeholder="e.g. Riverside Park Redesign"
+                onChange={(e) => saveMeta({ projectName: e.target.value })} className="input text-xs mt-0.5" />
+            </label>
+            <label className="text-[10px] text-brand-text">
+              Project code (report prefix)
+              <input type="text" value={meta?.projectCode || ""} placeholder="ALS2"
+                onChange={(e) => saveMeta({ projectCode: e.target.value.toUpperCase().replace(/\s/g, "") })}
+                className="input text-xs mt-0.5 font-mono" />
+            </label>
+            <label className="text-[10px] text-brand-text">
+              Site description
+              <input type="text" value={meta?.siteDescription || ""} placeholder="e.g. Chicago, USA - 15,000 sqm"
+                onChange={(e) => saveMeta({ siteDescription: e.target.value })} className="input text-xs mt-0.5" />
+            </label>
+            <label className="text-[10px] text-brand-text">
+              Author
+              <input type="text" value={meta?.author || ""} placeholder="Your name"
+                onChange={(e) => saveMeta({ author: e.target.value })} className="input text-xs mt-0.5" />
+            </label>
+          </div>
+          <label className="text-[10px] text-brand-text block">
+            Status
+            <select value={meta?.status || "DRAFT"} onChange={(e) => saveMeta({ status: e.target.value })}
+              className="input text-xs mt-0.5">
+              <option value="DRAFT">DRAFT</option>
+              <option value="ISSUED">ISSUED</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Security Warning */}
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-3">
+          <AlertTriangle size={18} className="text-brand-danger shrink-0 mt-0.5" />
+          <div className="text-xs text-red-800 space-y-1">
+            <p className="font-semibold">Security Notice - Read This</p>
+            <p>
+              This is a static website (GitHub Pages). There is no backend server. Your API key
+              is stored <strong>only in your browser</strong> using localStorage.
+            </p>
+            <ul className="list-disc pl-4 space-y-0.5">
+              <li>Never share your screen with the key visible.</li>
+              <li>Use a <strong>restricted API key</strong> with spending limits.</li>
+              <li>Clear keys when done using the button below.</li>
+              <li>Anyone with physical access to your unlocked browser can see this key.</li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Provider availability disclaimer */}
+        <div className="bg-brand-warm border border-brand-border rounded-lg p-3 flex gap-3">
+          <Info size={16} className="text-brand-warning shrink-0 mt-0.5" />
+          <p className="text-xs text-brand-text">
+            This app currently supports <strong>Claude</strong> and <strong>Gemini</strong>. Other AI
+            providers aren't compatible with how this app runs, so only these two are offered. Both have free-tier options that work here, and both can research the web live - Claude via its search tool, Gemini via Google Search grounding.
+          </p>
+        </div>
+
+        {/* Claude Key */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-brand-text uppercase tracking-wide flex items-center gap-1">
+            <KeyRound size={12} /> Claude API Key
+          </label>
+          <div className="relative">
+            <input
+              type={showClaude ? "text" : "password"}
+              value={keys.claude}
+              onChange={(e) => saveKey("claude", e.target.value)}
+              placeholder="sk-ant-api03-..."
+              className="input pr-10 font-mono text-xs"
+            />
+            <button
+              onClick={() => setShowClaude((s) => !s)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-text hover:text-brand-dark"
+            >
+              {showClaude ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          <p className="text-[10px] text-brand-text/60">
+            Get yours at{" "}
+            <a
+              href="https://console.anthropic.com/settings/keys"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline text-brand-gold"
+            >
+              console.anthropic.com
+            </a>
+            . Claude Sonnet 4 is recommended (good balance of capability and free-tier limits).
+          </p>
+          <div className="mt-2">
+            <label className="text-[10px] font-semibold text-brand-text uppercase tracking-wide">Claude model name</label>
+            <input
+              type="text"
+              value={models?.claude || ""}
+              onChange={(e) => saveModel("claude", e.target.value)}
+              placeholder="claude-sonnet-4-6"
+              className="input font-mono text-xs mt-1"
+            />
+            <p className="text-[10px] text-brand-text/60 mt-1">Edit this if Anthropic renames the model. Leave as-is unless you get a "model not found" error.</p>
+          </div>
+        </div>
+
+        {/* Gemini Key */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-brand-text uppercase tracking-wide flex items-center gap-1">
+            <KeyRound size={12} /> Gemini API Key
+          </label>
+          <div className="relative">
+            <input
+              type={showGemini ? "text" : "password"}
+              value={keys.gemini}
+              onChange={(e) => saveKey("gemini", e.target.value)}
+              placeholder="AIza..."
+              className="input pr-10 font-mono text-xs"
+            />
+            <button
+              onClick={() => setShowGemini((s) => !s)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-text hover:text-brand-dark"
+            >
+              {showGemini ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          <p className="text-[10px] text-brand-text/60">
+            Get yours at{" "}
+            <a
+              href="https://aistudio.google.com/app/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline text-brand-gold"
+            >
+              Google AI Studio
+            </a>
+            . Use a current free-tier Flash model name below.
+          </p>
+          <div className="mt-2">
+            <label className="text-[10px] font-semibold text-brand-text uppercase tracking-wide">Gemini model name</label>
+            <input
+              type="text"
+              value={models?.gemini || ""}
+              onChange={(e) => saveModel("gemini", e.target.value)}
+              placeholder="gemini-flash-latest"
+              className="input font-mono text-xs mt-1"
+            />
+            <p className="text-[10px] text-brand-text/60 mt-1">Google renames free models often. If you get a "model no longer available" error, check the current free model name at aistudio.google.com and type it here. "gemini-flash-latest" usually points to the current Flash model.</p>
+          </div>
+        </div>
+
+        {/* Tavily - experimental */}
+        <div className="space-y-1.5 border-2 border-dashed border-brand-border rounded-lg p-3">
+          <label className="text-xs font-semibold text-brand-text uppercase tracking-wide flex items-center gap-1">
+            <KeyRound size={12} /> Tavily Search Key <span className="text-[10px] font-normal normal-case text-brand-warning">experimental</span>
+          </label>
+          <input type="password" value={tavilyKey || ""} onChange={(e) => saveTavilyKey(e.target.value)}
+            placeholder="tvly-..." className="input font-mono text-xs" />
+          <p className="text-[10px] text-brand-text/60">
+            Optional. Tavily is a search API built for AI: it retrieves and cleans web pages, which are then given
+            to the model as evidence rather than the model relying on its own knowledge. Free tier at{" "}
+            <a href="https://app.tavily.com/home" target="_blank" rel="noopener noreferrer" className="underline text-brand-gold">app.tavily.com</a>.
+          </p>
+          <p className="text-[10px] text-brand-warning">
+            This is a test build. It is not confirmed that Tavily permits calls directly from a browser - if it does
+            not, retrieval will fail and the tools fall back to the AI provider's own web search. The tools remain
+            fully usable either way.
+          </p>
+        </div>
+
+        {/* Actions */}
+        <div className="pt-2 border-t border-brand-border flex items-center justify-between">
+          <button
+            onClick={handleClear}
+            className="text-xs font-medium text-brand-danger flex items-center gap-1.5 hover:underline"
+          >
+            <Trash2 size={13} /> Clear All Stored Keys
+          </button>
+          {cleared && (
+            <span className="text-xs text-brand-success flex items-center gap-1">
+              <CheckCircle2 size={12} /> Cleared
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
